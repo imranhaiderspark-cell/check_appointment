@@ -1,0 +1,45 @@
+name: Mülheim appointment check
+
+on:
+  schedule:
+    - cron: "1,16,31,46 6-17 * * *"
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "normal = real check now, test = send a test Telegram message"
+        default: normal
+        type: choice
+        options: [normal, test]
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Playwright
+        run: |
+          pip install playwright
+          python -m playwright install --with-deps chromium
+
+      - name: Check for appointment
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          FORCE_RUN: ${{ github.event_name == 'workflow_dispatch' && '1' || '0' }}
+          TEST_ALERT: ${{ github.event.inputs.mode == 'test' && '1' || '0' }}
+        run: python check_appointment.py
+
+      - name: Save screenshot
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshot
+          path: "*.png"
+          if-no-files-found: ignore
+          retention-days: 3
